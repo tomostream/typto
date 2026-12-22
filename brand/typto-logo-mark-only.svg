@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 540 540" width="540" height="540">
+  <path fill="currentColor" fill-rule="evenodd" d="M0 0H540V540H0Z M56 56V484H484V56Z"/>
+  <rect x="242" y="134" width="56" height="272" fill="currentColor"/>
+  <rect x="158" y="134" width="56" height="56" fill="currentColor"/>
+  <rect x="326" y="134" width="56" height="56" fill="currentColor"/>
+</svg>

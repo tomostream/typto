@@ -1,0 +1,34 @@
+{
+  "network": "base-mainnet",
+  "chainId": 8453,
+  "rpcUrl": "https://mainnet.base.org",
+  "deployedAt": "2026-12-22T20:36:48.454Z",
+  "deployer": "0x4a88B426AEBec69176F9f20d6c6a84EC68eed01c",
+  "treasury": "0x076fFb075AcF533Ebcb74DB0C7CCfb725cc14e6b",
+  "royaltyReceiver": "0xBb5dFDc8F170ba10ec461214311c796FAC21f127",
+  "royaltyBps": 500,
+  "schedule": {
+    "mintStart": 1798102800,
+    "mintStartIso": "2026-12-24T09:00:00Z",
+    "sheetStart": 1798113600,
+    "sheetStartIso": "2026-12-24T12:00:00Z"
+  },
+  "signatureRequired": false,
+  "contracts": {
+    "TyptoRenderer": {
+      "address": "0x49F26150B60f40a439a40aC92EA59C0a191B9646",
+      "txHash": "0x3bdf55d0e0b526e8efcb94a766de820b400d00cde129864a091c05d9e0f01919",
+      "basescan": "https://basescan.org/address/0x49F26150B60f40a439a40aC92EA59C0a191B9646"
+    },
+    "TyptoKeycap": {
+      "address": "0x0C27570F98Ab56b16d1B544c9a42B3290b81CA69",
+      "txHash": "0xc917b4552e9cc7dcd588f68aa5414af12c0bebc09bed3aeae5ba7fc2d7e757e6",
+      "basescan": "https://basescan.org/address/0x0C27570F98Ab56b16d1B544c9a42B3290b81CA69"
+    },
+    "TyptoIssues": {
+      "address": "0xd20253c5cE6E59126F937691ab5e46a0C201dCAA",
+      "txHash": "0x581637bda416a7a1775a91a84c148e9ff0173ecae0205b41bad40cece57ad467",
+      "basescan": "https://basescan.org/address/0xd20253c5cE6E59126F937691ab5e46a0C201dCAA"
+    }
+  }
+}

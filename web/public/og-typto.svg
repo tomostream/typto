@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 630" width="1200" height="630">
+  <rect width="1200" height="630" fill="#FFFFFF"/>
+  <rect x="40" y="40" width="1120" height="550" fill="none" stroke="#0A0A0A" stroke-width="3"/>
+  <text x="100" y="250" font-family="'IBM Plex Mono', monospace" font-size="112" font-weight="700" fill="#0A0A0A">TYPTO</text>
+  <text x="100" y="340" font-family="'IBM Plex Mono', sans-serif" font-size="34" fill="#0A0A0A">Daily 25x25 collaborative typewriter grid.</text>
+  <text x="100" y="400" font-family="'IBM Plex Mono', monospace" font-size="24" fill="#666666">5 GLYPHS / DAY  |  1:1 ISSUES  |  90% TO TYPISTS</text>
+  <text x="100" y="530" font-family="'IBM Plex Mono', monospace" font-size="20" fill="#0A0A0A">typto.fun</text>
+  <g transform="translate(1104 306) scale(0.3333333) translate(-770 -770)">
+    <path fill="#0A0A0A" fill-rule="evenodd" d="M230 230H770V770H230Z M286 286V714H714V286Z"/>
+    <rect x="472" y="364" width="56" height="272" fill="#0A0A0A"/>
+    <rect x="388" y="364" width="56" height="56" fill="#0A0A0A"/>
+    <rect x="556" y="364" width="56" height="56" fill="#0A0A0A"/>
+  </g>
+</svg>
