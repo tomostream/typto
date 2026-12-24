@@ -1,7 +1,9 @@
-import React, { createContext, useCallback, useContext, useEffect, useState } from "react";
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
+import { useAccount } from "wagmi";
 import { MARGIN_MAX_MESSAGES } from "../config";
 import { getSupabase } from "../lib/supabase";
 import type { TypistProfile } from "../lib/sheet";
+import { resolveBasename, resolveBasenames } from "../lib/basename";
 
 export interface MarginMessage {
   id: string;
@@ -31,6 +33,8 @@ interface TyptoStoreValue {
   reloadMargin: () => Promise<void>;
   sendMarginMessage: (authorAddress: string, body: string) => Promise<void>;
   profiles: Record<string, TypistProfile>;
+  /** Queue wallets for on-chain Basename lookup (Sheet authors, Issues typists, traders). */
+  requestBasenames: (addresses: string[]) => void;
   saveUsername: (walletAddress: string, username: string) => Promise<{ ok: boolean; error?: string }>;
   activities: ActivityRecord[];
   addActivity: (item: Omit<ActivityRecord, "id" | "timestampIso">) => void;
@@ -48,6 +52,28 @@ export function TyptoStoreProvider({ children }: { children: React.ReactNode }) 
   const [marginMessages, setMarginMessages] = useState<MarginMessage[]>([]);
   const [marginLoading, setMarginLoading] = useState(false);
   const [marginError, setMarginError] = useState<string | null>(null);
+
+  const { address: connectedAddress } = useAccount();
+  // Primary Basenames resolved on-chain (Base L2 reverse record, forward-verified).
+  const [basenames, setBasenames] = useState<Record<string, string | null>>({});
+  const [requestedAddresses, setRequestedAddresses] = useState<string[]>([]);
+  const requestBasenames = useCallback((addresses: string[]) => {
+    const clean = addresses
+      .map((a) => (a || "").toLowerCase())
+      .filter((a) => /^0x[0-9a-f]{40}$/.test(a));
+    if (clean.length === 0) return;
+    setRequestedAddresses((prev) => {
+      const set = new Set(prev);
+      let changed = false;
+      for (const a of clean) {
+        if (!set.has(a)) {
+          set.add(a);
+          changed = true;
+        }
+      }
+      return changed ? Array.from(set) : prev;
+    });
+  }, []);
 
   const [profiles, setProfiles] = useState<Record<string, TypistProfile>>(() => {
     try {
@@ -164,12 +190,59 @@ export function TyptoStoreProvider({ children }: { children: React.ReactNode }) 
     };
   }, [reloadMargin]);
 
+  // Resolve Basenames for the connected wallet and every Margin author.
+  useEffect(() => {
+    const candidates = [
+      ...(connectedAddress ? [connectedAddress] : []),
+      ...marginMessages.map((m) => m.author_address),
+      ...requestedAddresses,
+    ]
+      .map((a) => a.toLowerCase())
+      .filter((a) => /^0x[0-9a-f]{40}$/.test(a) && !(a in basenames));
+    const todo = Array.from(new Set(candidates));
+    if (todo.length === 0) return;
+    let cancelled = false;
+    void resolveBasenames(todo).then((found) => {
+      if (cancelled) return;
+      setBasenames((prev) => ({ ...prev, ...found }));
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [connectedAddress, marginMessages, requestedAddresses, basenames]);
+
+  // Stored profiles merged with on-chain Basenames, so every label in the app
+  // (Margin, Sheet attribution, Issues typists, Profile, token trades) can show them.
+  const mergedProfiles = useMemo(() => {
+    const next: Record<string, TypistProfile> = {};
+    for (const [key, value] of Object.entries(profiles)) {
+      next[key] = { ...value };
+    }
+    for (const [key, name] of Object.entries(basenames)) {
+      if (!name) continue;
+      const existing = next[key];
+      next[key] = existing
+        ? { ...existing, basename: name }
+        : { wallet_address: key, username: null, basename: name };
+    }
+    return next;
+  }, [profiles, basenames]);
+
   const sendMarginMessage = useCallback(
     async (authorAddress: string, body: string) => {
       const trimmed = body.trim().slice(0, 280);
       if (!trimmed) return;
-      const profile = profiles[authorAddress.toLowerCase()];
-      const displayName = profile?.username || profile?.basename || null;
+      const key = authorAddress.toLowerCase();
+      const profile = profiles[key];
+      let basename = profile?.basename || basenames[key] || null;
+      if (!basename && !profile?.username && /^0x[0-9a-f]{40}$/.test(key)) {
+        basename = await resolveBasename(authorAddress);
+        if (basename) {
+          const resolved = basename;
+          setBasenames((prev) => ({ ...prev, [key]: resolved }));
+        }
+      }
+      const displayName = profile?.username || basename || null;
 
       const sb = getSupabase();
       if (sb) {
@@ -195,7 +268,7 @@ export function TyptoStoreProvider({ children }: { children: React.ReactNode }) 
         });
       }
     },
-    [profiles]
+    [profiles, basenames]
   );
 
   const saveUsername = useCallback(
@@ -284,7 +357,8 @@ export function TyptoStoreProvider({ children }: { children: React.ReactNode }) 
         marginError,
         reloadMargin,
         sendMarginMessage,
-        profiles,
+        profiles: mergedProfiles,
+        requestBasenames,
         saveUsername,
         activities,
         addActivity,

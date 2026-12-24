@@ -29,6 +29,35 @@ import { useTyptoStore } from "../context/TyptoStore";
 import { TxReviewModal } from "../components/TxReviewModal";
 import { formatUtcStamp, useSheetAttribution, useSheetPresence } from "../lib/attribution";
 
+const GUEST_ID_KEY = "typto_guest_id";
+const GUEST_ID_PATTERN = /^guest-[a-z0-9]{4}$/;
+
+// Persistent per-browser guest name for visitors posting in Margin without a wallet.
+function getOrCreateGuestId(): string {
+  try {
+    const stored = window.localStorage.getItem(GUEST_ID_KEY);
+    if (stored && GUEST_ID_PATTERN.test(stored)) return stored;
+  } catch {
+    // localStorage unavailable; fall through to a fresh id
+  }
+  const alphabet = "abcdefghjkmnpqrstuvwxyz23456789";
+  const bytes = new Uint8Array(4);
+  if (typeof crypto !== "undefined" && crypto.getRandomValues) {
+    crypto.getRandomValues(bytes);
+  } else {
+    for (let i = 0; i < 4; i++) bytes[i] = Math.floor(Math.random() * 256);
+  }
+  let suffix = "";
+  for (let i = 0; i < 4; i++) suffix += alphabet[bytes[i] % alphabet.length];
+  const id = `guest-${suffix}`;
+  try {
+    window.localStorage.setItem(GUEST_ID_KEY, id);
+  } catch {
+    // ignore
+  }
+  return id;
+}
+
 export function SheetPage() {
   const { address, isConnected, chainId } = useAccount();
   const { openConnectModal } = useConnectModal();
@@ -42,6 +71,7 @@ export function SheetPage() {
     reloadMargin,
     sendMarginMessage,
     profiles,
+    requestBasenames,
     addActivity,
     preferences,
   } = useTyptoStore();
@@ -60,6 +90,10 @@ export function SheetPage() {
   const [sendingChat, setSendingChat] = useState(false);
   const [marginNotice, setMarginNotice] = useState<string | null>(null);
   const chatEndRef = useRef<HTMLDivElement | null>(null);
+  // Hidden capture input that opens the mobile virtual keyboard for the selected cell
+  const mobileInputRef = useRef<HTMLInputElement | null>(null);
+  const mobileComposingRef = useRef(false);
+  const [guestId] = useState<string>(() => getOrCreateGuestId());
 
   // Tick UTC countdown every second (only rendered on this Sheet page)
   useEffect(() => {
@@ -76,6 +110,10 @@ export function SheetPage() {
   );
   const attribution = useSheetAttribution(activeDayId, filledCellList, sheetRefresh);
   const focusIdx = hoveredCell ?? selectedCell;
+  useEffect(() => {
+    requestBasenames(Object.values(attribution).map((a) => a.author));
+  }, [attribution, requestBasenames]);
+
   const presence = useSheetPresence(
     focusIdx !== null ? { row: Math.floor(focusIdx / GRID_DIM), col: focusIdx % GRID_DIM } : null,
     profiles
@@ -188,7 +226,32 @@ export function SheetPage() {
     }
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [selectedCell, countdown.isPreLaunch, committedCells, usedToday, dailyQuotaTotal]);
+  }, [selectedCell, hasRealKeycaps, countdown.isPreLaunch, committedCells, usedToday, dailyQuotaTotal]);
+
+  // Stage a glyph typed on a mobile virtual keyboard, mirroring desktop typing above
+  function stageGlyphFromMobileInput(idx: number, raw: string) {
+    if (countdown.isPreLaunch) return;
+    if (committedCells[idx]) return;
+    let glyph = "";
+    for (let i = raw.length - 1; i >= 0; i--) {
+      if (isAllowedGlyph(raw[i])) {
+        glyph = raw[i];
+        break;
+      }
+    }
+    if (!glyph) return;
+    setStagedCells((prev) => {
+      const alreadyStaged = idx in prev;
+      if (!alreadyStaged && Object.keys(prev).length + usedToday >= dailyQuotaTotal) {
+        return prev;
+      }
+      return { ...prev, [idx]: glyph };
+    });
+  }
+
+  function canTypeInCell(idx: number) {
+    return Boolean(hasRealKeycaps && !wrongNetwork && !countdown.isPreLaunch && !committedCells[idx]);
+  }
 
   function handleCoordinateJump(coord: string) {
     const idx = coordToIndex(coord);
@@ -291,13 +354,12 @@ export function SheetPage() {
       return;
     }
     setMarginNotice(null);
-    if (!isConnected || !address) {
-      openConnectModal?.();
-      return;
-    }
+    // Margin is open to everyone: connected wallets (with or without a Keycap)
+    // post under their wallet, disconnected visitors post as their guest id.
+    const author = isConnected && address ? address : guestId;
     setSendingChat(true);
     try {
-      await sendMarginMessage(address, chatInput);
+      await sendMarginMessage(author, chatInput);
       setChatInput("");
       window.setTimeout(() => {
         chatEndRef.current?.scrollIntoView({ behavior: "smooth" });
@@ -426,6 +488,57 @@ export function SheetPage() {
 
   return (
     <div className="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:flex lg:h-[calc(100dvh-57px)] lg:min-h-0 lg:flex-col lg:overflow-hidden lg:py-3">
+      {/* Invisible input focused on cell tap so mobile browsers open their virtual keyboard */}
+      <input
+        ref={mobileInputRef}
+        type="text"
+        inputMode="text"
+        autoComplete="off"
+        autoCorrect="off"
+        autoCapitalize="none"
+        spellCheck={false}
+        enterKeyHint="done"
+        tabIndex={-1}
+        aria-label="Type a letter for the selected cell"
+        defaultValue=""
+        className="pointer-events-none fixed left-0 top-0 -z-10 h-px w-px text-[16px] opacity-0"
+        onChange={(e) => {
+          const el = e.currentTarget;
+          if (mobileComposingRef.current || (e.nativeEvent as InputEvent).isComposing) return;
+          const raw = el.value;
+          el.value = "";
+          if (selectedCell === null || !hasRealKeycaps) return;
+          stageGlyphFromMobileInput(selectedCell, raw);
+        }}
+        onCompositionStart={() => {
+          mobileComposingRef.current = true;
+        }}
+        onCompositionEnd={(e) => {
+          mobileComposingRef.current = false;
+          const el = e.currentTarget;
+          const raw = el.value;
+          el.value = "";
+          if (selectedCell === null || !hasRealKeycaps) return;
+          stageGlyphFromMobileInput(selectedCell, raw);
+        }}
+        onKeyDown={(e) => {
+          if (selectedCell === null || !hasRealKeycaps) return;
+          if (e.key === "Escape") {
+            setSelectedCell(null);
+            e.currentTarget.blur();
+            return;
+          }
+          if (e.key === "Backspace" || e.key === "Delete") {
+            const idx = selectedCell;
+            setStagedCells((prev) => {
+              if (!(idx in prev)) return prev;
+              const next = { ...prev };
+              delete next[idx];
+              return next;
+            });
+          }
+        }}
+      />
       {/* Top Bar with UTC Countdown (ONLY on Sheet page) */}
       <div className="flex flex-wrap items-center justify-between gap-4 border-b border-ink pb-4 lg:shrink-0 lg:flex-nowrap lg:gap-4 lg:pb-2">
         <div className="lg:flex lg:items-baseline lg:gap-3">
@@ -623,6 +736,14 @@ export function SheetPage() {
                           onClick={() => {
                             setSelectedCell(idx);
                             setHoveredCell(idx);
+                            // Must run synchronously inside the tap gesture so iOS/Android open the keyboard
+                            const input = mobileInputRef.current;
+                            if (input && canTypeInCell(idx)) {
+                              input.value = "";
+                              input.focus({ preventScroll: true });
+                            } else if (input && document.activeElement === input) {
+                              input.blur();
+                            }
                           }}
                           onMouseEnter={() => setHoveredCell(idx)}
                           onMouseLeave={() => setHoveredCell((c) => (c === idx ? null : c))}
@@ -688,9 +809,20 @@ export function SheetPage() {
             <span className="shrink-0 border border-ink px-1.5 py-px font-mono text-[9px] font-semibold uppercase tracking-wider text-ink">
               Pinned
             </span>
-            <span className="font-mono text-[11px] leading-snug text-ink">
-              Text only. No links or spam. Respect each other.
-            </span>
+            <div className="flex min-w-0 flex-col font-mono text-[11px] leading-snug text-ink">
+              <span>Text only. No links or spam. Respect each other.</span>
+              <span>
+                Need help?{" "}
+                <a
+                  href="https://x.com/tomo_stream"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="font-semibold underline underline-offset-2 hover:text-muted"
+                >
+                  @tomo_stream
+                </a>
+              </span>
+            </div>
           </div>
 
           <div className="min-h-0 flex-1 overflow-y-auto px-4 py-3">
@@ -719,8 +851,13 @@ export function SheetPage() {
               <ul className={preferences.compactMargin ? "space-y-2" : "space-y-3.5"}>
                 {marginMessages.map((msg) => {
                   const prof = profiles[msg.author_address.toLowerCase()];
-                  const label =
-                    msg.display_name || formatTypistLabel(msg.author_address, prof);
+                  const isGuestAuthor = GUEST_ID_PATTERN.test(msg.author_address);
+                  const label = isGuestAuthor
+                    ? msg.author_address
+                    : prof?.username?.trim() ||
+                      prof?.basename?.trim() ||
+                      msg.display_name ||
+                      formatTypistLabel(msg.author_address, prof);
                   return (
                     <li key={msg.id} className="border-b border-hairline pb-2.5 last:border-b-0">
                       <div className="flex items-center justify-between gap-2">
@@ -739,19 +876,7 @@ export function SheetPage() {
             )}
           </div>
 
-{!isConnected ? (
-            <div className="border-t border-ink px-4 py-3 text-center font-mono text-xs text-muted">
-              Connect wallet (Keycap holders) to post
-            </div>
-          ) : !hasRealKeycaps ? (
-            <div className="flex items-center justify-between gap-2 border-t border-ink px-4 py-3 font-mono text-xs text-muted">
-              <span>Hold a Keycap to post in Margin</span>
-              <Link to="/keycap" className="text-ink underline underline-offset-2">
-                Get a Keycap
-              </Link>
-            </div>
-          ) : (
-                      <form onSubmit={handleSendMargin} className="border-t border-ink p-3">
+          <form onSubmit={handleSendMargin} className="border-t border-ink p-3">
             <div className="flex gap-2">
               <input
                 type="text"
@@ -761,7 +886,11 @@ export function SheetPage() {
                   if (marginNotice) setMarginNotice(null);
                 }}
                 maxLength={280}
-                placeholder={isConnected ? "Coordinate (e.g. M12)..." : "Connect wallet to post"}
+                placeholder={
+                  isConnected && address
+                    ? "Coordinate (e.g. M12)..."
+                    : `Message Margin as ${guestId}...`
+                }
                 className="min-w-0 flex-1 border border-hairline bg-paper px-3 py-2 text-xs text-ink placeholder:text-muted focus:border-ink focus:outline-none"
               />
               <button
@@ -778,7 +907,6 @@ export function SheetPage() {
               </p>
             )}
           </form>
-          )}
           {/* Role gate / Stamp bar pinned at the bottom of the right panel (desktop) */}
           <div className="hidden shrink-0 border-t border-ink p-2 lg:block [&>div]:border-0 [&>div]:p-1">{actionBar}</div>
         </aside>

@@ -23,6 +23,7 @@ import { useToast } from "../context/ToastContext";
 import { getActiveDayId } from "../lib/sheet";
 import { useTyptoStore } from "../context/TyptoStore";
 import { TxReviewModal } from "../components/TxReviewModal";
+import { ProfileTokenPanel } from "../components/ProfileTokenPanel";
 
 export function ProfilePage() {
   const { address, isConnected, chainId } = useAccount();
@@ -231,6 +232,12 @@ export function ProfilePage() {
           <div className="min-w-0">
             <h1 className="text-2xl font-semibold tracking-tight text-ink">Typist Profile</h1>
             <p className="mt-2 break-all font-mono text-xs text-ink">{address}</p>
+            {currentProfile?.basename && (
+              <p className="mt-1 font-mono text-xs text-ink">
+                <span className="text-muted">Basename: </span>
+                {currentProfile.basename}
+              </p>
+            )}
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
@@ -275,7 +282,7 @@ export function ProfilePage() {
       </section>
 
       {/* Summary Stats & Claimable Earnings */}
-      <section className="mt-6 grid grid-cols-1 gap-4 sm:grid-cols-4">
+      <section className="mt-6 grid grid-cols-1 gap-4 sm:grid-cols-4 lg:mt-4">
         <div className="border border-ink p-4">
           <div className="font-mono text-xs text-muted">Owned Keycaps</div>
           <div className="mt-1.5 font-mono text-2xl font-semibold text-ink">
@@ -332,7 +339,7 @@ export function ProfilePage() {
       </section>
 
       {/* Owned Keycaps & Display Username */}
-      <section className="mt-8 grid grid-cols-1 gap-6 lg:grid-cols-12">
+      <section className="mt-8 grid grid-cols-1 gap-6 lg:mt-4 lg:grid-cols-12">
         <div className="border border-ink p-5 lg:col-span-6">
           <h2 className="font-mono text-xs font-semibold uppercase tracking-wider text-ink">
             Owned Keycaps
@@ -436,7 +443,7 @@ export function ProfilePage() {
       </section>
 
       {/* Owned Issues */}
-      <section className="mt-8 border border-ink p-5">
+      <section className="mt-8 border border-ink p-5 lg:mt-4 lg:p-4">
         <h2 className="font-mono text-xs font-semibold uppercase tracking-wider text-ink">
           Collected Issues
         </h2>
@@ -458,8 +465,10 @@ export function ProfilePage() {
         )}
       </section>
 
+      <ProfileTokenPanel />
+
       {/* Recent Activity */}
-      <section className="mt-8 border border-ink p-5">
+      <section className="mt-8 border border-ink p-5 lg:mt-4 lg:p-4">
         <h2 className="font-mono text-xs font-semibold uppercase tracking-wider text-ink">
           Recent Activity
         </h2>

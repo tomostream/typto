@@ -42,7 +42,8 @@ export function IssuesPage() {
   const { writeContractAsync } = useWriteContract();
   const publicClient = usePublicClient({ chainId: CHAIN_ID });
   const { pushToast, dismissToast } = useToast();
-  const { profiles, addActivity } = useTyptoStore();
+  const { profiles, addActivity, requestBasenames } = useTyptoStore();
+
 
   const [issues, setIssues] = useState<IssueRecord[]>([]);
   const [loadState, setLoadState] = useState<LoadState>("loading");
@@ -217,6 +218,10 @@ export function IssuesPage() {
     }
     return issues[0];
   }, [issues, selectedDayId]);
+
+  useEffect(() => {
+    requestBasenames(issues.flatMap((i) => i.typists.map((t) => t.address)));
+  }, [issues, requestBasenames]);
 
   const highlightCells = useMemo(() => {
     if (!highlightedTypist || !featured) return undefined;

@@ -4,13 +4,15 @@ import { useAccount } from "wagmi";
 import { useConnectModal } from "@rainbow-me/rainbowkit";
 import { shortenAddress } from "../lib/sheet";
 import { TyptoMark } from "./TyptoMark";
-import { OPENSEA_ISSUES_URL, OPENSEA_KEYCAP_URL } from "../config";
+import { GithubIcon } from "./GithubIcon";
+import { LINKS, OPENSEA_ISSUES_URL, OPENSEA_KEYCAP_URL } from "../config";
 
 const NAV_ITEMS = [
   { to: "/", label: "Home" },
   { to: "/sheet", label: "Sheet" },
   { to: "/keycap", label: "Keycap" },
   { to: "/issues", label: "Issues" },
+  { to: "/token", label: "$Typto" },
   { to: "/docs", label: "Docs" },
 ];
 
@@ -147,7 +149,17 @@ export function Navbar() {
           <OpenSeaDropdown />
         </nav>
 
-        <div className="flex items-center">
+        <div className="flex items-stretch gap-2">
+          <a
+            href={LINKS.github}
+            target="_blank"
+            rel="noreferrer"
+            aria-label="GitHub repository"
+            title="GitHub"
+            className="flex w-8 items-center justify-center border border-ink bg-paper text-ink transition-colors duration-150 hover:bg-ink hover:text-paper"
+          >
+            <GithubIcon className="h-4 w-4" />
+          </a>
           {isConnected && address ? (
             <Link
               to="/profile"

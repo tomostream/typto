@@ -36,6 +36,13 @@ export const TYPTO_KEYCAP_ABI = [
   },
   {
     type: "function",
+    name: "dripMinted",
+    stateMutability: "view",
+    inputs: [],
+    outputs: [{ type: "uint256" }],
+  },
+  {
+    type: "function",
     name: "signatureRequired",
     stateMutability: "view",
     inputs: [],
@@ -65,6 +72,58 @@ export const TYPTO_KEYCAP_ABI = [
       { name: "signature", type: "bytes" },
     ],
     outputs: [],
+  },
+] as const;
+
+export const TYPTO_KEYCAP_ROUTER_ABI = [
+  {
+    type: "function",
+    name: "MINT_PRICE",
+    stateMutability: "view",
+    inputs: [],
+    outputs: [{ type: "uint256" }],
+  },
+  {
+    type: "function",
+    name: "DEAD",
+    stateMutability: "view",
+    inputs: [],
+    outputs: [{ type: "address" }],
+  },
+  {
+    type: "function",
+    name: "burnAmount",
+    stateMutability: "view",
+    inputs: [],
+    outputs: [{ type: "uint256" }],
+  },
+  {
+    type: "function",
+    name: "userCooldown",
+    stateMutability: "view",
+    inputs: [],
+    outputs: [{ type: "uint256" }],
+  },
+  {
+    type: "function",
+    name: "lastMintAt",
+    stateMutability: "view",
+    inputs: [{ name: "account", type: "address" }],
+    outputs: [{ type: "uint256" }],
+  },
+  {
+    type: "function",
+    name: "paused",
+    stateMutability: "view",
+    inputs: [],
+    outputs: [{ type: "bool" }],
+  },
+  {
+    type: "function",
+    name: "mintWithTyptoBurn",
+    stateMutability: "payable",
+    inputs: [],
+    outputs: [{ name: "tokenId", type: "uint256" }],
   },
 ] as const;
 

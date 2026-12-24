@@ -1,28 +1,61 @@
 import { trackEvent } from "../lib/analytics";
-import { useMemo, useState } from "react";
-import { parseEther } from "viem";
-import { useAccount, useReadContract, useSwitchChain, useWriteContract } from "wagmi";
+import { useEffect, useMemo, useState } from "react";
+import { Link } from "react-router-dom";
+import { formatEther, formatUnits, parseEther } from "viem";
+import {
+  useAccount,
+  usePublicClient,
+  useReadContract,
+  useSwitchChain,
+  useWriteContract,
+} from "wagmi";
 import { useConnectModal } from "@rainbow-me/rainbowkit";
 import {
   CHAIN_ID,
   CHAIN_NAME,
   CONTRACTS,
   CONTRACTS_DEPLOYED,
-  GENESIS_KEYCAP_MAX,
+  DEAD_BURN_ADDRESS,
   KEYCAP_PRICE_ETH,
-  KEYCAP_PRICE_USD_APPROX,
+  KEYCAP_ROUTER_ADDRESS,
   MAX_GLYPHS_PER_DAY,
   MAX_KEYCAP_STACK,
   MINT_START_MS,
 } from "../config";
-import { TYPTO_KEYCAP_ABI } from "../lib/abis";
+import { TOKEN_CONFIG } from "../config/token";
+import { TYPTO_KEYCAP_ABI, TYPTO_KEYCAP_ROUTER_ABI } from "../lib/abis";
+import { ERC20_ABI } from "../lib/tokenSwap";
 import { BUILDER_DATA_SUFFIX } from "../lib/builderCode";
 import { useToast } from "../context/ToastContext";
 import { useTyptoStore } from "../context/TyptoStore";
 import { TxReviewModal } from "../components/TxReviewModal";
 
+function formatWholeTokens(raw: bigint, decimals = TOKEN_CONFIG.decimals): string {
+  const num = Number(formatUnits(raw, decimals));
+  if (!Number.isFinite(num)) return "0";
+  return Math.floor(num).toLocaleString("en-US");
+}
+
+function formatCompactTokens(raw: bigint, decimals = TOKEN_CONFIG.decimals): string {
+  const num = Number(formatUnits(raw, decimals));
+  if (!Number.isFinite(num) || num <= 0) return "0";
+  if (num >= 1_000_000) return `${(num / 1_000_000).toFixed(2)}M`;
+  if (num >= 10_000) return `${(num / 1_000).toFixed(1)}K`;
+  return Math.floor(num).toLocaleString("en-US");
+}
+
+function formatDuration(seconds: number): string {
+  if (seconds <= 0) return "0m";
+  const hrs = Math.floor(seconds / 3600);
+  const mins = Math.ceil((seconds % 3600) / 60);
+  if (hrs > 0 && mins > 0) return `${hrs}h ${mins}m`;
+  if (hrs > 0) return `${hrs}h`;
+  return `${mins}m`;
+}
+
 export function KeycapPage() {
   const { address, isConnected, chainId } = useAccount();
+  const publicClient = usePublicClient({ chainId: CHAIN_ID });
   const { openConnectModal } = useConnectModal();
   const { switchChain, isPending: switching } = useSwitchChain();
   const { writeContractAsync } = useWriteContract();
@@ -30,30 +63,105 @@ export function KeycapPage() {
   const { addActivity } = useTyptoStore();
 
   const [reviewOpen, setReviewOpen] = useState(false);
+  const [approving, setApproving] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const [nowSec, setNowSec] = useState(() => Math.floor(Date.now() / 1000));
+
+  useEffect(() => {
+    const id = window.setInterval(() => setNowSec(Math.floor(Date.now() / 1000)), 15_000);
+    return () => window.clearInterval(id);
+  }, []);
 
   const wrongNetwork = isConnected && chainId !== undefined && chainId !== CHAIN_ID;
   const isBeforeMintStart = Date.now() < MINT_START_MS;
+  const typtoAddress = TOKEN_CONFIG.address ?? undefined;
 
-  const { data: availableSlotsData, isLoading: loadingSlots, refetch: refetchSlots } = useReadContract({
+  // V1 Keycap reads
+  const { data: availableSlotsData, isLoading: loadingSlots, refetch: refetchSlots } =
+    useReadContract({
+      address: CONTRACTS.keycap || undefined,
+      abi: TYPTO_KEYCAP_ABI,
+      functionName: "availableSlots",
+      query: { enabled: Boolean(CONTRACTS_DEPLOYED && CONTRACTS.keycap) },
+    });
+
+  const { data: nextSlotSecData } = useReadContract({
     address: CONTRACTS.keycap || undefined,
     abi: TYPTO_KEYCAP_ABI,
-    functionName: "availableSlots",
+    functionName: "secondsUntilNextSlot",
     query: { enabled: Boolean(CONTRACTS_DEPLOYED && CONTRACTS.keycap) },
   });
 
-  const { data: totalSupplyData } = useReadContract({
+  const { data: totalSupplyData, refetch: refetchSupply } = useReadContract({
     address: CONTRACTS.keycap || undefined,
     abi: TYPTO_KEYCAP_ABI,
     functionName: "totalSupply",
     query: { enabled: Boolean(CONTRACTS_DEPLOYED && CONTRACTS.keycap) },
   });
 
-  const { data: genesisMintedData } = useReadContract({
+  const { data: dripMintedData, refetch: refetchDrip } = useReadContract({
     address: CONTRACTS.keycap || undefined,
     abi: TYPTO_KEYCAP_ABI,
-    functionName: "genesisMinted",
+    functionName: "dripMinted",
     query: { enabled: Boolean(CONTRACTS_DEPLOYED && CONTRACTS.keycap) },
+  });
+
+  // Router reads
+  const { data: burnAmountData, isLoading: loadingBurn } = useReadContract({
+    address: KEYCAP_ROUTER_ADDRESS,
+    abi: TYPTO_KEYCAP_ROUTER_ABI,
+    functionName: "burnAmount",
+  });
+
+  const { data: mintPriceData } = useReadContract({
+    address: KEYCAP_ROUTER_ADDRESS,
+    abi: TYPTO_KEYCAP_ROUTER_ABI,
+    functionName: "MINT_PRICE",
+  });
+
+  const { data: userCooldownData } = useReadContract({
+    address: KEYCAP_ROUTER_ADDRESS,
+    abi: TYPTO_KEYCAP_ROUTER_ABI,
+    functionName: "userCooldown",
+  });
+
+  const { data: pausedData } = useReadContract({
+    address: KEYCAP_ROUTER_ADDRESS,
+    abi: TYPTO_KEYCAP_ROUTER_ABI,
+    functionName: "paused",
+  });
+
+  const { data: lastMintAtData, refetch: refetchLastMint } = useReadContract({
+    address: KEYCAP_ROUTER_ADDRESS,
+    abi: TYPTO_KEYCAP_ROUTER_ABI,
+    functionName: "lastMintAt",
+    args: address ? [address] : undefined,
+    query: { enabled: Boolean(isConnected && address) },
+  });
+
+  // $TYPTO ERC-20 reads
+  const { data: typtoBalanceData, refetch: refetchBalance } = useReadContract({
+    address: typtoAddress,
+    abi: ERC20_ABI,
+    functionName: "balanceOf",
+    args: address ? [address] : undefined,
+    query: { enabled: Boolean(isConnected && address && typtoAddress) },
+  });
+
+  const { data: typtoAllowanceData, refetch: refetchAllowance } = useReadContract({
+    address: typtoAddress,
+    abi: ERC20_ABI,
+    functionName: "allowance",
+    args: address ? [address, KEYCAP_ROUTER_ADDRESS] : undefined,
+    query: { enabled: Boolean(isConnected && address && typtoAddress) },
+  });
+
+  const { data: deadBurnedData, refetch: refetchBurned } = useReadContract({
+    address: typtoAddress,
+    abi: ERC20_ABI,
+    functionName: "balanceOf",
+    args: [DEAD_BURN_ADDRESS],
+    query: { enabled: Boolean(typtoAddress) },
   });
 
   const availableSlots = useMemo(() => {
@@ -63,10 +171,79 @@ export function KeycapPage() {
     return isBeforeMintStart ? 0 : 1;
   }, [availableSlotsData, isBeforeMintStart]);
 
+  const nextSlotSec = nextSlotSecData !== undefined ? Number(nextSlotSecData) : 0;
   const totalSupply = totalSupplyData !== undefined ? Number(totalSupplyData) : 0;
-  const genesisMinted = genesisMintedData !== undefined ? Number(genesisMintedData) : 0;
+  const dripMinted = dripMintedData !== undefined ? Number(dripMintedData) : 0;
 
-  function handleMintClick() {
+  const mintPriceWei = mintPriceData ?? parseEther(KEYCAP_PRICE_ETH);
+  const mintPriceDisplay = formatEther(mintPriceWei);
+  const burnAmountWei = burnAmountData ?? 0n;
+  const burnAmountDisplay = burnAmountData !== undefined ? formatWholeTokens(burnAmountWei) : "...";
+  const totalBurnedDisplay =
+    deadBurnedData !== undefined ? `${formatCompactTokens(deadBurnedData)} TYPTO` : "0 TYPTO";
+
+  const routerPaused = Boolean(pausedData);
+  const userCooldownSec = userCooldownData !== undefined ? Number(userCooldownData) : 43200;
+  const cooldownHours = Math.max(1, Math.round(userCooldownSec / 3600));
+  const lastMintAtSec = lastMintAtData !== undefined ? Number(lastMintAtData) : 0;
+  const cooldownRemainingSec =
+    isConnected && lastMintAtSec > 0 && userCooldownSec > 0
+      ? Math.max(0, lastMintAtSec + userCooldownSec - nowSec)
+      : 0;
+
+  const userBalanceWei = typtoBalanceData ?? 0n;
+  const userAllowanceWei = typtoAllowanceData ?? 0n;
+  const hasBalanceLoaded = typtoBalanceData !== undefined && burnAmountData !== undefined;
+  const hasAllowanceLoaded = typtoAllowanceData !== undefined && burnAmountData !== undefined;
+
+  const shortfallWei =
+    hasBalanceLoaded && userBalanceWei < burnAmountWei ? burnAmountWei - userBalanceWei : 0n;
+  const needsMoreTypto = hasBalanceLoaded && shortfallWei > 0n;
+  const needsApproval =
+    hasAllowanceLoaded && !needsMoreTypto && burnAmountWei > 0n && userAllowanceWei < burnAmountWei;
+
+  async function handleApproveTypto() {
+    if (!isConnected || !address || !typtoAddress || burnAmountWei === 0n) return;
+    trackEvent("keycap_approve_typto_click", { connected: true });
+    setApproving(true);
+    const pendingId = pushToast({
+      title: "Approving TYPTO",
+      detail: `Approve ${burnAmountDisplay} TYPTO for Keycap Router in your wallet.`,
+      tone: "pending",
+    });
+
+    try {
+      const txHash = await writeContractAsync({
+        address: typtoAddress,
+        abi: ERC20_ABI,
+        functionName: "approve",
+        args: [KEYCAP_ROUTER_ADDRESS, burnAmountWei],
+        dataSuffix: BUILDER_DATA_SUFFIX,
+      });
+      if (publicClient) {
+        await publicClient.waitForTransactionReceipt({ hash: txHash });
+      }
+      await refetchAllowance();
+      dismissToast(pendingId);
+      pushToast({
+        title: "TYPTO approved",
+        detail: "You can now mint your Keycap.",
+        tone: "success",
+        txHash,
+      });
+    } catch (err) {
+      dismissToast(pendingId);
+      pushToast({
+        title: "Approval failed",
+        detail: err instanceof Error ? err.message.slice(0, 120) : "Transaction rejected.",
+        tone: "error",
+      });
+    } finally {
+      setApproving(false);
+    }
+  }
+
+  function handlePrimaryClick() {
     trackEvent("keycap_mint_click", { connected: isConnected });
     if (!isConnected) {
       openConnectModal?.();
@@ -78,6 +255,10 @@ export function KeycapPage() {
         detail: "The hourly drip pool begins accruing at 09:00 UTC.",
         tone: "info",
       });
+      return;
+    }
+    if (needsApproval) {
+      void handleApproveTypto();
       return;
     }
     setReviewOpen(true);
@@ -93,29 +274,40 @@ export function KeycapPage() {
     });
 
     try {
-      if (CONTRACTS_DEPLOYED && CONTRACTS.keycap) {
+      if (CONTRACTS_DEPLOYED && KEYCAP_ROUTER_ADDRESS) {
         const txHash = await writeContractAsync({
-          address: CONTRACTS.keycap,
-          abi: TYPTO_KEYCAP_ABI,
-          functionName: "mint",
-          args: [0n, 0n, "0x"],
-          value: parseEther(KEYCAP_PRICE_ETH),
+          address: KEYCAP_ROUTER_ADDRESS,
+          abi: TYPTO_KEYCAP_ROUTER_ABI,
+          functionName: "mintWithTyptoBurn",
+          args: [],
+          value: mintPriceWei,
           dataSuffix: BUILDER_DATA_SUFFIX,
         });
+        if (publicClient) {
+          await publicClient.waitForTransactionReceipt({ hash: txHash });
+        }
         dismissToast(pendingId);
         pushToast({
           title: "Keycap minted",
-          detail: "You can now stamp 5 glyphs per day on the active Sheet.",
+          detail: `Burned ${burnAmountDisplay} TYPTO. You can now stamp ${MAX_GLYPHS_PER_DAY} glyphs per day.`,
           tone: "success",
           txHash,
         });
         addActivity({
           kind: "Keycap",
-          summary: `Minted 1 Keycap for ${KEYCAP_PRICE_ETH} ETH`,
+          summary: `Minted 1 Keycap (${mintPriceDisplay} ETH + ${burnAmountDisplay} TYPTO burn)`,
           txHash,
         });
         setReviewOpen(false);
-        void refetchSlots();
+        void Promise.all([
+          refetchSlots(),
+          refetchSupply(),
+          refetchDrip(),
+          refetchBalance(),
+          refetchAllowance(),
+          refetchLastMint(),
+          refetchBurned(),
+        ]);
       } else {
         dismissToast(pendingId);
         pushToast({
@@ -137,6 +329,38 @@ export function KeycapPage() {
     }
   }
 
+  const primaryDisabled =
+    wrongNetwork ||
+    approving ||
+    submitting ||
+    (isConnected &&
+      (routerPaused ||
+        isBeforeMintStart ||
+        availableSlots === 0 ||
+        cooldownRemainingSec > 0 ||
+        needsMoreTypto ||
+        loadingBurn));
+
+  const primaryLabel = !isConnected
+    ? "Connect wallet to mint"
+    : routerPaused
+    ? "Mint paused"
+    : isBeforeMintStart
+    ? "Opens Dec 24, 09:00 UTC"
+    : availableSlots === 0
+    ? "Pool empty (next slot drips hourly)"
+    : cooldownRemainingSec > 0
+    ? `Cooldown (${formatDuration(cooldownRemainingSec)} left)`
+    : needsMoreTypto
+    ? `Need ${formatWholeTokens(shortfallWei)} TYPTO`
+    : approving
+    ? "Approving TYPTO..."
+    : needsApproval
+    ? `Approve ${burnAmountDisplay} TYPTO`
+    : submitting
+    ? "Minting Keycap..."
+    : "Mint Keycap";
+
   return (
     <div className="mx-auto flex w-full max-w-7xl items-stretch px-4 py-5 sm:px-6 lg:h-[calc(100dvh-57px)] lg:items-center lg:overflow-hidden lg:py-4">
       {/* Desktop viewport-fit 2-column layout */}
@@ -148,13 +372,12 @@ export function KeycapPage() {
               <h1 className="text-2xl font-semibold tracking-tight text-ink sm:text-3xl">
                 Keycap Access Pass
               </h1>
-              <span className="font-mono text-xs text-muted">ERC-721 / BASE</span>
+              <span className="font-mono text-xs text-muted">BASE</span>
             </div>
 
             <p className="mt-4 text-sm leading-relaxed text-muted">
-              Every Keycap grants {MAX_GLYPHS_PER_DAY} permanent glyphs per day on the 25x25 Sheet.
-              Supply drips at 1 Keycap per hour starting 2026-12-24 09:00 UTC and pauses once{" "}
-              {MAX_KEYCAP_STACK} slots are stacked.
+              Each Keycap gives you {MAX_GLYPHS_PER_DAY} permanent letters a day on the Sheet. New
+              slots open at 1 per hour, up to {MAX_KEYCAP_STACK} stacked.
             </p>
 
             {/* 10-Slot Drip Visualizer */}
@@ -162,7 +385,11 @@ export function KeycapPage() {
               <div className="flex items-center justify-between font-mono text-xs">
                 <span className="font-semibold text-ink">Hourly Drip Pool</span>
                 <span className="text-muted">
-                  {loadingSlots ? "Loading..." : `${availableSlots} / ${MAX_KEYCAP_STACK} slots open`}
+                  {loadingSlots
+                    ? "Loading..."
+                    : availableSlots < MAX_KEYCAP_STACK && nextSlotSec > 0
+                    ? `${availableSlots} / ${MAX_KEYCAP_STACK} open · next in ${formatDuration(nextSlotSec)}`
+                    : `${availableSlots} / ${MAX_KEYCAP_STACK} slots open`}
                 </span>
               </div>
 
@@ -186,29 +413,23 @@ export function KeycapPage() {
             </div>
           </div>
 
-          <dl className="mt-6 grid grid-cols-2 gap-4 border-t border-hairline pt-5 sm:grid-cols-4">
+          <dl className="mt-6 grid grid-cols-3 gap-4 border-t border-hairline pt-5">
             <div>
-              <dt className="font-mono text-[11px] text-muted">Genesis</dt>
-              <dd className="mt-1 font-mono text-sm font-semibold text-ink">
-                {genesisMinted} / {GENESIS_KEYCAP_MAX} free
-              </dd>
+              <dt className="font-mono text-[11px] text-muted">Drip Minted</dt>
+              <dd className="mt-1 font-mono text-sm font-semibold text-ink">{dripMinted}</dd>
             </div>
             <div>
-              <dt className="font-mono text-[11px] text-muted">Drip Rate</dt>
-              <dd className="mt-1 font-mono text-sm font-semibold text-ink">1 / hour</dd>
-            </div>
-            <div>
-              <dt className="font-mono text-[11px] text-muted">Royalty</dt>
-              <dd className="mt-1 font-mono text-sm font-semibold text-ink">5% ERC-2981</dd>
-            </div>
-            <div>
-              <dt className="font-mono text-[11px] text-muted">Total Supply</dt>
+              <dt className="font-mono text-[11px] text-muted">Current Supply</dt>
               <dd className="mt-1 font-mono text-sm font-semibold text-ink">{totalSupply}</dd>
+            </div>
+            <div>
+              <dt className="font-mono text-[11px] text-muted">TYPTO Burned</dt>
+              <dd className="mt-1 font-mono text-sm font-semibold text-ink">{totalBurnedDisplay}</dd>
             </div>
           </dl>
         </section>
 
-        {/* Right: Price, Anti-Sniper Guard & Mint Action */}
+        {/* Right: Price, Direct $TYPTO Burn & 2-Step Mint Action */}
         <section className="flex flex-col justify-between border border-ink bg-paper p-6 lg:p-5 lg:col-span-5">
           <div>
             <div className="flex items-baseline justify-between border-b border-hairline pb-4">
@@ -218,28 +439,66 @@ export function KeycapPage() {
               <span className="font-mono text-xs text-muted">MAX 1 / TX</span>
             </div>
 
-            <div className="mt-5 flex items-baseline justify-between">
-              <div>
-                <div className="font-mono text-3xl font-semibold text-ink">
-                  {KEYCAP_PRICE_ETH} ETH
-                </div>
-                <div className="mt-1 font-mono text-xs text-muted">
-                  Approx. {KEYCAP_PRICE_USD_APPROX} on Base
-                </div>
+            <div className="mt-5">
+              <div className="font-mono text-3xl font-semibold text-ink">
+                {mintPriceDisplay} ETH
               </div>
-              <div className="border border-ink px-3 py-1.5 font-mono text-xs font-semibold text-ink">
-                5 GLYPHS / DAY
+              <div className="mt-1.5 font-mono text-sm font-semibold text-ink">
+                + {loadingBurn ? "Loading..." : `${burnAmountDisplay} TYPTO burned`}
               </div>
+              <p className="mt-1 text-xs text-muted">
+                Direct burn to 0x...dEaD. Zero swap.
+              </p>
             </div>
 
-            <ul className="mt-6 space-y-2.5 border-y border-hairline py-4 text-xs leading-relaxed text-muted">
-              <li>Opens 2026-12-24 09:00 UTC (3 hours before Sheet #1 starts).</li>
-              <li>Anti-sniper protection: max 1 Keycap per transaction, wallet cooldown, and signed web mint gate.</li>
-              <li>Tradable on Base NFT marketplaces with 5% creator royalty.</li>
-            </ul>
+            <div className="mt-5 border-y border-hairline py-3.5 text-xs leading-relaxed text-muted">
+              {!isConnected ? (
+                <div className="flex items-center justify-between gap-2">
+                  <span>Tradable on Base. 5% royalty. {cooldownHours}h wallet cooldown.</span>
+                  <Link
+                    to="/token"
+                    className="shrink-0 font-mono font-semibold text-ink underline underline-offset-2"
+                  >
+                    Buy $TYPTO
+                  </Link>
+                </div>
+              ) : (
+                <div className="space-y-1.5">
+                  <div className="flex items-center justify-between gap-2 font-mono">
+                    <span>Your TYPTO</span>
+                    <span className="font-semibold text-ink">
+                      {typtoBalanceData !== undefined
+                        ? `${formatWholeTokens(userBalanceWei)} TYPTO`
+                        : "..."}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between gap-2">
+                    <span>
+                      {routerPaused
+                        ? "Router is currently paused."
+                        : cooldownRemainingSec > 0
+                        ? `Cooldown active: ${formatDuration(cooldownRemainingSec)} remaining.`
+                        : needsMoreTypto
+                        ? `Need ${formatWholeTokens(shortfallWei)} more TYPTO to mint.`
+                        : needsApproval
+                        ? `Step 1 of 2: Approve ${burnAmountDisplay} TYPTO.`
+                        : `Step 2 of 2: Ready to mint (${cooldownHours}h cooldown).`}
+                    </span>
+                    {needsMoreTypto && (
+                      <Link
+                        to="/token"
+                        className="shrink-0 font-mono font-semibold text-ink underline underline-offset-2"
+                      >
+                        Buy $TYPTO
+                      </Link>
+                    )}
+                  </div>
+                </div>
+              )}
+            </div>
           </div>
 
-          <div className="mt-6 space-y-3">
+          <div className="mt-5 space-y-2.5">
             {wrongNetwork && (
               <button
                 type="button"
@@ -253,17 +512,11 @@ export function KeycapPage() {
 
             <button
               type="button"
-              onClick={handleMintClick}
-              disabled={wrongNetwork || (isConnected && isBeforeMintStart) || (isConnected && !isBeforeMintStart && availableSlots === 0)}
+              onClick={handlePrimaryClick}
+              disabled={primaryDisabled}
               className="w-full border border-ink bg-ink py-3.5 text-sm font-medium text-paper transition-colors duration-150 hover:bg-paper hover:text-ink disabled:cursor-not-allowed disabled:opacity-40"
             >
-              {!isConnected
-                ? "Connect wallet to mint"
-                : isBeforeMintStart
-                ? "Opens Dec 24, 09:00 UTC"
-                : availableSlots === 0
-                ? "Pool empty (next slot drips hourly)"
-                : `Mint Keycap (${KEYCAP_PRICE_ETH} ETH)`}
+              {primaryLabel}
             </button>
           </div>
         </section>
@@ -277,10 +530,10 @@ export function KeycapPage() {
         onClose={() => setReviewOpen(false)}
         onConfirm={() => void handleConfirmMint()}
         rows={[
-          { label: "Asset", value: "Typto Keycap (ERC-721)" },
-          { label: "Quantity", value: "1 (max 1 per tx)" },
-          { label: "Price", value: `${KEYCAP_PRICE_ETH} ETH (~${KEYCAP_PRICE_USD_APPROX})` },
-          { label: "Daily Quota", value: "5 permanent glyphs / day" },
+          { label: "Asset", value: "Typto Keycap" },
+          { label: "ETH", value: `${mintPriceDisplay} ETH` },
+          { label: "TYPTO Burn", value: `${burnAmountDisplay} TYPTO to 0x...dEaD` },
+          { label: "Daily Quota", value: "5 permanent letters / day" },
         ]}
       />
     </div>

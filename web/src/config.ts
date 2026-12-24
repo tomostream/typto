@@ -13,11 +13,20 @@ export const BASESCAN_URL = IS_TESTNET
   ? "https://sepolia.basescan.org"
   : "https://basescan.org";
 
+export const SOURCIFY_BASE_URL = "https://repo.sourcify.dev/8453";
+
 export const WALLETCONNECT_PROJECT_ID =
   import.meta.env.VITE_WALLETCONNECT_PROJECT_ID || "00000000000000000000000000000000";
 
+export const KEYCAP_ROUTER_ADDRESS = (import.meta.env.VITE_KEYCAP_ROUTER_ADDRESS ||
+  "0x4259b8BbA42A0D7443105396d533Ad9d72602E6b") as `0x${string}`;
+
+export const DEAD_BURN_ADDRESS =
+  "0x000000000000000000000000000000000000dEaD" as `0x${string}`;
+
 export const CONTRACTS = {
   keycap: (import.meta.env.VITE_KEYCAP_ADDRESS || "") as `0x${string}` | "",
+  keycapRouter: KEYCAP_ROUTER_ADDRESS,
   issues: (import.meta.env.VITE_ISSUES_ADDRESS || "") as `0x${string}` | "",
   renderer: (import.meta.env.VITE_RENDERER_ADDRESS || "") as `0x${string}` | "",
 };
@@ -50,6 +59,7 @@ export const SUPABASE_ANON_KEY = import.meta.env.VITE_SUPABASE_ANON_KEY || "";
 export const LINKS = {
   authorX: "https://x.com/tomo_stream",
   basePaint: "https://basepaint.xyz/",
+  github: "https://github.com/tomostream/typto",
 };
 
 // OpenSea collection links (leave empty until collections exist; navbar shows "At launch")

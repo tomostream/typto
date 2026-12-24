@@ -9,11 +9,12 @@ import { SheetPage } from "./pages/SheetPage";
 import { KeycapPage } from "./pages/KeycapPage";
 import { IssuesPage } from "./pages/IssuesPage";
 import { ProfilePage } from "./pages/ProfilePage";
+import { TokenPage } from "./pages/TokenPage";
 import { DocsPage } from "./pages/DocsPage";
 import { NotFoundPage } from "./pages/NotFoundPage";
 import { initExternalAnalytics, trackEvent, trackPageView } from "./lib/analytics";
 
-const SCROLL_ROUTES = new Set(["/", "/docs"]);
+const SCROLL_ROUTES = new Set(["/", "/docs", "/profile", "/token"]);
 
 function AppShell() {
   const { pathname, search } = useLocation();
@@ -49,6 +50,7 @@ function AppShell() {
             <Route path="/keycap" element={<KeycapPage />} />
             <Route path="/issues" element={<IssuesPage />} />
             <Route path="/profile" element={<ProfilePage />} />
+            <Route path="/token" element={<TokenPage />} />
             <Route path="/docs" element={<DocsPage />} />
             <Route path="*" element={<NotFoundPage />} />
           </Routes>

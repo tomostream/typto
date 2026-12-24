@@ -2,14 +2,8 @@ import type { ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { EmptyIssueFrames } from "../components/EmptyIssueFrames";
 import { TypewriterHeadline, useScrollReveal } from "../components/HomeMotion";
-import { SheetSvg } from "../components/SheetSvg";
+import { HeroRandomSheet } from "../components/HeroRandomSheet";
 import { ISSUE_PRICE_ETH, ISSUE_PRICE_USD_APPROX } from "../config";
-import { HERO_PREVIEW_CELLS } from "../lib/sheet";
-
-
-
-
-
 const SVG_FONT = "'IBM Plex Mono', monospace";
 const GRID_STEP = 16;
 
@@ -184,11 +178,7 @@ export function HomePage() {
 
         <div data-reveal className="lg:col-span-5">
           <div className="border border-ink bg-paper p-3">
-            <SheetSvg cells={HERO_PREVIEW_CELLS} />
-            <div className="mt-3 flex items-center justify-between border-t border-hairline pt-2.5 font-mono text-xs text-muted">
-              <span>SHEET SPECIMEN 1:1</span>
-              <span>625 CELLS / MONOCHROME</span>
-            </div>
+            <HeroRandomSheet />
           </div>
         </div>
       </section>

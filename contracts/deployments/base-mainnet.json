@@ -18,17 +18,30 @@
     "TyptoRenderer": {
       "address": "0x49F26150B60f40a439a40aC92EA59C0a191B9646",
       "txHash": "0x3bdf55d0e0b526e8efcb94a766de820b400d00cde129864a091c05d9e0f01919",
-      "basescan": "https://basescan.org/address/0x49F26150B60f40a439a40aC92EA59C0a191B9646"
+      "basescan": "https://basescan.org/address/0x49F26150B60f40a439a40aC92EA59C0a191B9646#code"
     },
     "TyptoKeycap": {
       "address": "0x0C27570F98Ab56b16d1B544c9a42B3290b81CA69",
       "txHash": "0xc917b4552e9cc7dcd588f68aa5414af12c0bebc09bed3aeae5ba7fc2d7e757e6",
-      "basescan": "https://basescan.org/address/0x0C27570F98Ab56b16d1B544c9a42B3290b81CA69"
+      "basescan": "https://basescan.org/address/0x0C27570F98Ab56b16d1B544c9a42B3290b81CA69#code"
+    },
+    "TyptoKeycapRouter": {
+      "address": "0x4259b8BbA42A0D7443105396d533Ad9d72602E6b",
+      "txHash": "0x8ed1866352430ddaef1d977072d24e19f123b7f4ae8416ba9dd3d8f0f00c3374",
+      "basescan": "https://basescan.org/address/0x4259b8BbA42A0D7443105396d533Ad9d72602E6b#code",
+      "sourcify": "https://repo.sourcify.dev/8453/0x4259b8BbA42A0D7443105396d533Ad9d72602E6b"
     },
     "TyptoIssues": {
       "address": "0xd20253c5cE6E59126F937691ab5e46a0C201dCAA",
       "txHash": "0x581637bda416a7a1775a91a84c148e9ff0173ecae0205b41bad40cece57ad467",
-      "basescan": "https://basescan.org/address/0xd20253c5cE6E59126F937691ab5e46a0C201dCAA"
+      "basescan": "https://basescan.org/address/0xd20253c5cE6E59126F937691ab5e46a0C201dCAA#code"
+    },
+    "TyptoToken": {
+      "symbol": "TYPTO",
+      "name": "Type Together",
+      "decimals": 18,
+      "address": "0x016b77a95fCEaE9271E85C8e89501Ec5001AccCC",
+      "basescan": "https://basescan.org/address/0x016b77a95fCEaE9271E85C8e89501Ec5001AccCC"
     }
   }
 }
