@@ -14,16 +14,16 @@ const GLOSSARY = [
   { term: "Sheet", def: "The shared 25x25 monochrome grid (625 cells, coordinates A1 to Y25) open for 24 hours." },
   { term: "Glyph", def: "A single permanent printable ASCII letter (A-Z, a-z), digit (0-9), or punctuation mark." },
   { term: "Stamp", def: "The on-chain action that commits your staged glyphs permanently with no overwrites." },
-  { term: "Issue", def: "Yesterday's locked Sheet rendered on-chain as a 1:1 monochrome SVG and minted as a 24h Open Edition." },
+  { term: "Issue", def: "Yesterday's locked Sheet rendered on-chain as a 1:1 monochrome SVG cover plus animated HTML typewriter replay and minted as a 24h Open Edition." },
   { term: "Margin", def: "The continuous global sidebar chat where Typists coordinate rows, words, and coordinates." },
 ];
 
 const AUDIT_CHECKLIST = [
   "Inspect all deployed Typto contract addresses and verified source code on BaseScan and Sourcify.",
   "TyptoKeycapRouter.sol sends 0.0006 ETH to TyptoKeycap and burns $TYPTO directly to 0x0000...dEaD with zero swap, enforcing a 12-hour per-wallet cooldown.",
-  "TyptoIssues.sol isolates the 90% Typist ETH pool in typistPool[dayId] so withdrawProtocolFees() can only access the 10% protocolAccrued balance.",
+  "TyptoIssuesV2.sol isolates the 90% Typist ETH pool in typistPool[dayId] so withdrawProtocolFees() can only access the 10% protocolAccrued balance, and locks Day 1 migration permanently via finalizeMigration().",
   "TyptoKeycap.sol enforces GENESIS_MAX = 20, MAX_STACK = 10, and 1 Keycap per transaction.",
-  "TyptoRenderer.sol is pure read-only on-chain SVG generation with zero external metadata dependencies.",
+  "TyptoRendererV2.sol is pure read-only on-chain SVG cover + animated HTML typewriter replay generation with zero external metadata dependencies.",
 ];
 
 export function DocsPage() {
@@ -43,24 +43,31 @@ export function DocsPage() {
       sourcifyUrl: null,
     },
     {
-      name: "TyptoIssues.sol",
-      role: "ERC-1155 + ERC-2981 (5% royalty) Open Edition (0.0003 ETH), 25x25 Sheet commitments, 5 glyphs/day, no-overwrite, isolated 90/10 ETH split.",
+      name: "TyptoIssuesV2.sol",
+      role: "ERC-1155 + ERC-2981 (5% royalty) Open Edition (0.0003 ETH), 25x25 Sheet commitments, append-only chronological stamp log, upgradeable renderer, 5 glyphs/day, no-overwrite, isolated 90/10 ETH split.",
       address: CONTRACTS.issues,
       codeLink: true,
-      sourcifyUrl: null,
+      sourcifyUrl: CONTRACTS.issues ? `${SOURCIFY_BASE_URL}/${CONTRACTS.issues}` : null,
     },
     {
-      name: "TyptoRenderer.sol",
-      role: "Read-only on-chain 1:1 monochrome SVG renderer (1000x1000 viewBox) and base64 metadata encoder.",
+      name: "TyptoRendererV2.sol",
+      role: "Read-only on-chain 1:1 monochrome SVG cover (1000x1000) and self-contained animated HTML typewriter replay encoder.",
       address: CONTRACTS.renderer,
       codeLink: true,
-      sourcifyUrl: null,
+      sourcifyUrl: CONTRACTS.renderer ? `${SOURCIFY_BASE_URL}/${CONTRACTS.renderer}` : null,
     },
     {
       name: "$TYPTO Token (Type Together)",
       role: "ERC-20 token on Base (18 decimals) burned directly during Keycap mints via TyptoKeycapRouter.",
       address: TOKEN_CONFIG.address ?? "",
       codeLink: false,
+      sourcifyUrl: null,
+    },
+    {
+      name: "TyptoIssues.sol (V1 Legacy)",
+      role: "Archived V1 Issues contract. Its Day 1 Sheet snapshot (62 letters from 13 Typists) was migrated with 100% parity into TyptoIssuesV2.",
+      address: "0xd20253c5cE6E59126F937691ab5e46a0C201dCAA",
+      codeLink: true,
       sourcifyUrl: null,
     },
   ];

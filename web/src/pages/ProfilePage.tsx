@@ -66,12 +66,31 @@ export function ProfilePage() {
     query: { enabled: Boolean(CONTRACTS_DEPLOYED && address) },
   });
 
-  const { data: day1Claimable, refetch: refetchClaimable } = useReadContract({
+  const { data: onChainDayId } = useReadContract({
     address: CONTRACTS.issues || undefined,
     abi: TYPTO_ISSUES_ABI,
-    functionName: "claimableEarnings",
-    args: address ? [1n, address] : undefined,
-    query: { enabled: Boolean(CONTRACTS_DEPLOYED && address) },
+    functionName: "currentDayId",
+    query: { enabled: Boolean(CONTRACTS_DEPLOYED && CONTRACTS.issues) },
+  });
+
+  const allClaimDays = useMemo(() => {
+    const maxDay = Math.max(Number(onChainDayId ?? 0n), getActiveDayId(), 1);
+    const days: number[] = [];
+    for (let d = 1; d <= maxDay; d++) days.push(d);
+    return days;
+  }, [onChainDayId]);
+
+  const { data: claimableResults, refetch: refetchClaimable } = useReadContracts({
+    contracts: allClaimDays.map((dayId) => ({
+      address: CONTRACTS.issues || undefined,
+      abi: TYPTO_ISSUES_ABI,
+      functionName: "claimableEarnings" as const,
+      args: [BigInt(dayId), address ?? "0x0000000000000000000000000000000000000000"] as const,
+      chainId: CHAIN_ID,
+    })),
+    query: {
+      enabled: Boolean(CONTRACTS_DEPLOYED && CONTRACTS.issues && address && allClaimDays.length > 0),
+    },
   });
 
   const lockedIssueDays = useMemo(() => {
@@ -101,7 +120,14 @@ export function ProfilePage() {
     })
     .filter((x) => x.balance > 0);
 
-  const claimableWei = day1Claimable ?? 0n;
+  const claimableDayIds = allClaimDays
+    .map((dayId, idx) => {
+      const r = claimableResults?.[idx];
+      const val = r && r.status === "success" ? (r.result as bigint) : 0n;
+      return { dayId: BigInt(dayId), val };
+    })
+    .filter((x) => x.val > 0n);
+  const claimableWei = claimableDayIds.reduce((acc, x) => acc + x.val, 0n);
   const claimableEth = Number(formatEther(claimableWei)).toFixed(4);
   const hasClaimable = claimableWei > 0n;
 
@@ -160,7 +186,7 @@ export function ProfilePage() {
         address: CONTRACTS.issues,
         abi: TYPTO_ISSUES_ABI,
         functionName: "claimEarnings",
-        args: [[1n]],
+        args: [claimableDayIds.map((x) => x.dayId)],
         dataSuffix: BUILDER_DATA_SUFFIX,
       });
       dismissToast(pendingId);

@@ -213,7 +213,7 @@ export function TokenPage() {
     };
   }, [live, tokenAddress]);
 
-  const { trades, loading: tradesLoading, reload: reloadTrades } = useTokenTrades({ limit: 50 });
+  const { trades, loading: tradesLoading, reload: reloadTrades } = useTokenTrades({ limit: 20 });
 
   useEffect(() => {
     requestBasenames(trades.map((t) => t.trader));
@@ -537,8 +537,8 @@ export function TokenPage() {
               {TOKEN_CONFIG.symbol ? TOKEN_TICKER : "--"}
             </span>
           </div>
-          <div className="mt-2 inline-flex items-stretch border border-ink bg-paper font-mono text-xs">
-            <span className="px-2.5 py-1 text-ink">CA: {tokenAddress ? shortenAddress(tokenAddress) : "--"}</span>
+          <div className="mt-2 inline-flex max-w-full flex-wrap items-stretch border border-ink bg-paper font-mono text-xs">
+            <span className="min-w-0 break-all px-2.5 py-1 text-ink">CA: {tokenAddress ?? "--"}</span>
             <button
               type="button"
               onClick={() => void copyCa()}

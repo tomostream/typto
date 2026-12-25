@@ -43,8 +43,9 @@ Most of what collectors pay flows back to the people who did the writing. 90% of
 | :-- | :-- | :-- |
 | TyptoKeycapRouter | Keycap mint router (0.0006 ETH + direct `$TYPTO` burn to `0x...dEaD`, 12h user cooldown) | [`0x4259b8BbA42A0D7443105396d533Ad9d72602E6b`](https://basescan.org/address/0x4259b8BbA42A0D7443105396d533Ad9d72602E6b#code) ([Sourcify](https://repo.sourcify.dev/8453/0x4259b8BbA42A0D7443105396d533Ad9d72602E6b)) |
 | TyptoKeycap | ERC-721 + ERC-2981 + ERC-7572 | [`0x0C27570F98Ab56b16d1B544c9a42B3290b81CA69`](https://basescan.org/address/0x0C27570F98Ab56b16d1B544c9a42B3290b81CA69#code) |
-| TyptoIssues | ERC-1155 + ERC-2981 + ERC-7572 | [`0xd20253c5cE6E59126F937691ab5e46a0C201dCAA`](https://basescan.org/address/0xd20253c5cE6E59126F937691ab5e46a0C201dCAA#code) |
-| TyptoRenderer | Pure on-chain 1:1 SVG | [`0x49F26150B60f40a439a40aC92EA59C0a191B9646`](https://basescan.org/address/0x49F26150B60f40a439a40aC92EA59C0a191B9646#code) |
+| TyptoIssuesV2 | ERC-1155 + ERC-2981 + ERC-7572 (upgradeable renderer + chronological stamp log) | [`0xF0987d750018e07BbE91669ad97F9CD64EcEA786`](https://basescan.org/address/0xF0987d750018e07BbE91669ad97F9CD64EcEA786#code) ([Sourcify](https://repo.sourcify.dev/8453/0xF0987d750018e07BbE91669ad97F9CD64EcEA786)) |
+| TyptoRendererV2 | Pure on-chain 1:1 SVG cover + animated HTML typewriter replay | [`0xA72e3f7FCD5a94818fBb88E6536546d73566Fbbb`](https://basescan.org/address/0xA72e3f7FCD5a94818fBb88E6536546d73566Fbbb#code) ([Sourcify](https://repo.sourcify.dev/8453/0xA72e3f7FCD5a94818fBb88E6536546d73566Fbbb)) |
+| TyptoIssues (V1 Legacy) | Archived V1 Issues contract (Day 1 snapshot migrated to V2) | [`0xd20253c5cE6E59126F937691ab5e46a0C201dCAA`](https://basescan.org/address/0xd20253c5cE6E59126F937691ab5e46a0C201dCAA#code) |
 | `$TYPTO` (Type Together) | ERC-20 token (18 decimals) | [`0x016b77a95fCEaE9271E85C8e89501Ec5001AccCC`](https://basescan.org/address/0x016b77a95fCEaE9271E85C8e89501Ec5001AccCC) |
 
 | Role | Address |
@@ -68,7 +69,7 @@ Deployment transactions and parameters are recorded in [`contracts/deployments/b
 | Revenue split | 90% to contributing Typists, 10% to the protocol |
 | Royalties | 5% ERC-2981 creator fee on secondary sales |
 | Margin | Continuous text-only chat with a rolling 200-message history |
-| Artwork | 1:1 monochrome SVG generated fully on-chain |
+| Artwork | 1:1 monochrome SVG cover + animated HTML typewriter replay generated fully on-chain |
 | Keycap Mint opens | `2026-12-24 09:00 UTC` |
 | Sheet #1 opens | `2026-12-24 12:00 UTC` |
 

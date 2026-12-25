@@ -229,4 +229,41 @@ export const TYPTO_ISSUES_ABI = [
     inputs: [{ name: "dayIds", type: "uint256[]" }],
     outputs: [],
   },
+  {
+    type: "function",
+    name: "getDayStamps",
+    stateMutability: "view",
+    inputs: [{ name: "dayId", type: "uint256" }],
+    outputs: [
+      {
+        type: "tuple[]",
+        components: [
+          { name: "typist", type: "address" },
+          { name: "cellIndex", type: "uint16" },
+          { name: "charCode", type: "uint8" },
+        ],
+      },
+    ],
+  },
+  {
+    type: "function",
+    name: "renderer",
+    stateMutability: "view",
+    inputs: [],
+    outputs: [{ type: "address" }],
+  },
+  {
+    type: "function",
+    name: "migrationFinalized",
+    stateMutability: "view",
+    inputs: [],
+    outputs: [{ type: "bool" }],
+  },
+  {
+    type: "function",
+    name: "uri",
+    stateMutability: "view",
+    inputs: [{ name: "dayId", type: "uint256" }],
+    outputs: [{ type: "string" }],
+  },
 ] as const;
